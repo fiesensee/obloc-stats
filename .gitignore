@@ -1,0 +1,3 @@
+obloc.db
+*.log
+__pycache__/

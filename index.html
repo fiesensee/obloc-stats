@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Obloc Crowd Stats</title>
+<style>
+  :root {
+    --surface-0: #f4f3f0;
+    --surface-1: #fcfcfb;
+    --border: #e2e1dc;
+    --text-primary: #0b0b0b;
+    --text-secondary: #52514e;
+    --text-muted: #7a7974;
+    --series-1: #2a78d6;
+    --accent-ring: #0b0b0b;
+    --empty: #ecebe7;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --surface-0: #111110;
+      --surface-1: #1a1a19;
+      --border: #2e2e2c;
+      --text-primary: #f0efec;
+      --text-secondary: #c3c2b7;
+      --text-muted: #8f8e86;
+      --series-1: #3987e5;
+      --accent-ring: #f0efec;
+      --empty: #242422;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --surface-0: #111110; --surface-1: #1a1a19; --border: #2e2e2c;
+    --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #8f8e86;
+    --series-1: #3987e5; --accent-ring: #f0efec; --empty: #242422; color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--surface-0); color: var(--text-primary);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between; margin-bottom: 20px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 2px; }
+  .sub { color: var(--text-secondary); font-size: 13px; margin: 0 0 14px; }
+  .meta { color: var(--text-secondary); font-size: 13px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface-1); }
+  .seg button { border: 0; background: none; color: var(--text-secondary); padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--text-primary); color: var(--surface-1); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 18px; min-width: 0; }
+  .wide { grid-column: 1 / -1; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  .hero { display: flex; gap: 28px; flex-wrap: wrap; }
+  .hero .num { font-size: 34px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .hero .lbl { font-size: 12px; color: var(--text-secondary); }
+  .notice { margin-top: 12px; font-size: 13px; color: var(--text-secondary); border-left: 3px solid var(--border); padding-left: 10px; }
+
+  /* ranked bar lists */
+  .rank { list-style: none; margin: 0; padding: 0; }
+  .rank li { display: grid; grid-template-columns: 9.5em 1fr 3.2em; align-items: center; gap: 10px; padding: 5px 0; }
+  .rank .slot { font-size: 14px; white-space: nowrap; }
+  .rank .track { height: 10px; }
+  .rank .bar { height: 10px; background: var(--series-1); border-radius: 0 4px 4px 0; min-width: 2px; }
+  .rank .val { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-secondary); font-size: 13px; }
+  .rank li.top .slot { font-weight: 650; }
+
+  /* heatmap */
+  .hm-wrap { overflow-x: auto; }
+  table.hm { border-collapse: separate; border-spacing: 2px; font-size: 11px; font-variant-numeric: tabular-nums; }
+  .hm th { font-weight: 500; color: var(--text-muted); padding: 0 4px; }
+  .hm th.day { text-align: left; padding-right: 8px; color: var(--text-secondary); }
+  .hm td { width: 34px; min-width: 30px; height: 30px; text-align: center; border-radius: 3px; cursor: default; }
+  .hm td.empty { background: var(--empty); }
+  .hm td.ev { box-shadow: inset 0 0 0 1.5px var(--accent-ring); }
+  .hm td:hover { outline: 2px solid var(--accent-ring); outline-offset: 1px; }
+  .legend { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; color: var(--text-secondary); flex-wrap: wrap; }
+  .legend .ramp { width: 160px; height: 10px; border-radius: 3px; }
+  .legend .evkey { width: 14px; height: 14px; border-radius: 3px; box-shadow: inset 0 0 0 1.5px var(--accent-ring); margin-left: 14px; }
+
+  /* weekday columns */
+  .cols { display: flex; align-items: flex-end; gap: 10px; height: 160px; padding-top: 18px; }
+  .col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; }
+  .col .bar { width: 100%; max-width: 44px; background: var(--series-1); border-radius: 4px 4px 0 0; min-height: 2px; }
+  .col .v { font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; margin-bottom: 4px; }
+  .col .d { font-size: 12px; color: var(--text-secondary); margin-top: 6px; }
+  .axis { border-top: 1px solid var(--border); }
+
+  #tip { position: fixed; pointer-events: none; background: var(--text-primary); color: var(--surface-1); font-size: 12px; padding: 6px 9px; border-radius: 6px; opacity: 0; transition: opacity .1s; z-index: 10; white-space: nowrap; }
+  .empty-state { color: var(--text-secondary); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Obloc crowd stats</h1>
+      <div class="meta" id="meta">Loading…</div>
+    </div>
+    <div class="seg" role="group" aria-label="Time range">
+      <button data-weeks="0" aria-pressed="true">All data</button>
+      <button data-weeks="8" aria-pressed="false">Last 8 weeks</button>
+      <button data-weeks="4" aria-pressed="false">Last 4 weeks</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <section class="card wide">
+      <div class="hero">
+        <div><div class="num" id="now">–</div><div class="lbl" id="nowLbl">Guests at last reading</div></div>
+        <div><div class="num" id="best">–</div><div class="lbl">Quietest weekday evening slot</div></div>
+        <div><div class="num" id="worst">–</div><div class="lbl">Busiest slot overall</div></div>
+      </div>
+      <div class="notice" id="notice" hidden></div>
+    </section>
+
+    <section class="card">
+      <h2>Go: quietest weekday evenings</h2>
+      <p class="sub">Mon–Fri, 18:00–23:00 · average guests, quietest first</p>
+      <ol class="rank" id="evening"></ol>
+    </section>
+
+    <section class="card">
+      <h2>Avoid: busiest times</h2>
+      <p class="sub">Any day · average guests, busiest first</p>
+      <ol class="rank" id="busiest"></ol>
+    </section>
+
+    <section class="card wide">
+      <h2>Average guests by day and hour</h2>
+      <p class="sub">Each cell is the hour starting at that time (Swiss local time). Hover for sample count and peak.</p>
+      <div class="hm-wrap"><table class="hm" id="hm"></table></div>
+      <div class="legend">
+        <span>fewer</span><span class="ramp" id="rampKey"></span><span>more guests</span>
+        <span class="evkey"></span><span>weekday evening window</span>
+      </div>
+    </section>
+
+    <section class="card wide">
+      <h2>Average guests by weekday</h2>
+      <p class="sub">Mean over open hours</p>
+      <div class="cols axis-wrap" id="days"></div>
+      <div class="axis"></div>
+    </section>
+  </div>
+</main>
+<div id="tip" role="tooltip"></div>
+
+<script>
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const DAYS_LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+// Sequential blue ramp (100 → 700); reversed on dark so low values recede into the surface.
+const RAMP = ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#2a78d6", "#256abf", "#1c5cab", "#184f95", "#104281", "#0d366b"];
+const isDark = () => getComputedStyle(document.documentElement).colorScheme.includes("dark");
+const ramp = () => isDark() ? [...RAMP].reverse() : RAMP;
+
+const pad = h => String(h).padStart(2, "0");
+const slotName = (d, h) => `${DAYS[d]} ${pad(h)}–${pad((h + 1) % 24)}`;
+const fmt = v => v == null ? "–" : (Math.round(v * 10) / 10).toString();
+
+function colorFor(v, max) {
+  const r = ramp();
+  const i = Math.min(r.length - 1, Math.floor((v / (max || 1)) * (r.length - 1) + 0.0001));
+  // Text ink: dark text on the light end of the ramp, light text on the dark end.
+  const lightCell = isDark() ? i >= 6 : i <= 3;
+  return { bg: r[i], ink: lightCell ? "#0b0b0b" : "#f7f7f5" };
+}
+
+const tip = document.getElementById("tip");
+function bindTip(el, html) {
+  el.addEventListener("mouseenter", () => { tip.innerHTML = html; tip.style.opacity = 1; });
+  el.addEventListener("mousemove", e => {
+    const x = Math.min(e.clientX + 14, window.innerWidth - tip.offsetWidth - 8);
+    tip.style.left = x + "px"; tip.style.top = (e.clientY + 14) + "px";
+  });
+  el.addEventListener("mouseleave", () => { tip.style.opacity = 0; });
+}
+
+function rankList(el, items, max) {
+  el.innerHTML = "";
+  if (!items.length) { el.innerHTML = '<li class="empty-state">Not enough data yet.</li>'; return; }
+  items.forEach((s, i) => {
+    const li = document.createElement("li");
+    if (i === 0) li.className = "top";
+    li.innerHTML = `<span class="slot">${slotName(s.day, s.hour)}</span>
+      <span class="track"><div class="bar" style="width:${(s.avg / max) * 100}%"></div></span>
+      <span class="val">${fmt(s.avg)}</span>`;
+    bindTip(li, `${DAYS_LONG[s.day]} ${pad(s.hour)}:00–${pad((s.hour + 1) % 24)}:00<br>avg ${fmt(s.avg)} · peak ${s.max} · ${s.n} samples`);
+    el.appendChild(li);
+  });
+}
+
+function heatmap(data) {
+  const el = document.getElementById("hm");
+  const [evA, evB] = data.eveningHours;
+  // Show only hours where the gym has ever had guests (fallback: 6–23).
+  let hours = [];
+  for (let h = 0; h < 24; h++) if (data.grid.some(row => row[h].avg)) hours.push(h);
+  if (!hours.length) hours = Array.from({ length: 18 }, (_, i) => i + 6);
+  else hours = Array.from({ length: hours.at(-1) - hours[0] + 1 }, (_, i) => i + hours[0]);
+
+  const max = Math.max(1, ...data.grid.flat().map(c => c.avg || 0));
+  let html = "<thead><tr><th></th>" + hours.map(h => `<th>${pad(h)}</th>`).join("") + "</tr></thead><tbody>";
+  data.grid.forEach((row, d) => {
+    html += `<tr><th class="day">${DAYS[d]}</th>`;
+    hours.forEach(h => {
+      const c = row[h];
+      const ev = d < 5 && h >= evA && h < evB ? " ev" : "";
+      if (!c.avg) { html += `<td class="empty${ev}" data-d="${d}" data-h="${h}"></td>`; return; }
+      const { bg, ink } = colorFor(c.avg, max);
+      html += `<td class="${ev.trim()}" style="background:${bg};color:${ink}" data-d="${d}" data-h="${h}">${Math.round(c.avg)}</td>`;
+    });
+    html += "</tr>";
+  });
+  el.innerHTML = html + "</tbody>";
+  el.querySelectorAll("td").forEach(td => {
+    const d = +td.dataset.d, h = +td.dataset.h, c = data.grid[d][h];
+    bindTip(td, `${DAYS_LONG[d]} ${pad(h)}:00–${pad((h + 1) % 24)}:00<br>` +
+      (!c.n ? "no data" : c.avg ? `avg ${fmt(c.avg)} · peak ${c.max} · ${c.n} samples` : `closed (${c.n} samples, all 0)`));
+  });
+  document.getElementById("rampKey").style.background = `linear-gradient(90deg, ${ramp().join(",")})`;
+}
+
+function weekdays(data) {
+  const el = document.getElementById("days");
+  const max = Math.max(1, ...data.byDay.map(v => v || 0));
+  el.innerHTML = "";
+  data.byDay.forEach((v, d) => {
+    const col = document.createElement("div");
+    col.className = "col";
+    col.innerHTML = `<span class="v">${fmt(v)}</span><div class="bar" style="height:${((v || 0) / max) * 100}%"></div>`;
+    bindTip(col, `${DAYS_LONG[d]}: avg ${fmt(v)} guests during open hours`);
+    el.appendChild(col);
+  });
+  // day labels under the axis
+  let labels = document.getElementById("dayLabels");
+  if (!labels) {
+    labels = document.createElement("div");
+    labels.id = "dayLabels"; labels.className = "cols"; labels.style.height = "auto"; labels.style.paddingTop = "6px";
+    el.parentElement.appendChild(labels);
+  }
+  labels.innerHTML = DAYS.map(d => `<div class="col"><span class="d" style="margin:0">${d}</span></div>`).join("");
+}
+
+// ---- data: data.csv (fetched_at UTC ISO, count) → stats, all in the browser ----
+const EVENING_HOURS = [18, 23];  // Mon–Fri, 18:00–23:00 Swiss time
+const zurich = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Zurich", weekday: "short", hour: "2-digit", hourCycle: "h23",
+});
+const DAY_IDX = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 };
+
+let samples = [];  // [{t: Date, c: number, d: weekday 0=Mon, h: hour}] in Zurich time
+
+async function loadCsv() {
+  const res = await fetch(`data.csv?v=${Date.now()}`, { cache: "no-store" });
+  const text = await res.text();
+  samples = text.trim().split("\n").slice(1).map(line => {
+    const [ts, c] = line.split(",");
+    const t = new Date(ts);
+    const parts = Object.fromEntries(zurich.formatToParts(t).map(p => [p.type, p.value]));
+    return { t, c: +c, d: DAY_IDX[parts.weekday], h: +parts.hour };
+  }).filter(s => !isNaN(s.c));
+}
+
+function buildStats(weeks) {
+  const cutoff = weeks ? Date.now() - weeks * 7 * 864e5 : -Infinity;
+  const rows = samples.filter(s => s.t.getTime() >= cutoff);
+  const grid = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => ({ sum: 0, n: 0, max: 0 })));
+  for (const s of rows) {
+    const g = grid[s.d][s.h];
+    g.sum += s.c; g.n++; g.max = Math.max(g.max, s.c);
+  }
+  const cells = grid.map(row => row.map(g => ({ avg: g.n ? Math.round(g.sum / g.n * 10) / 10 : null, n: g.n, max: g.max })));
+  // A slot averaging 0 is treated as "closed", not "quiet".
+  const open = [];
+  cells.forEach((row, d) => row.forEach((c, h) => { if (c.avg) open.push({ day: d, hour: h, ...c }); }));
+  const [evA, evB] = EVENING_HOURS;
+  const byDay = cells.map(row => {
+    const v = row.map(c => c.avg).filter(Boolean);
+    return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10 : null;
+  });
+  const fmtTs = t => t.toISOString();
+  return {
+    samples: rows.length,
+    first: rows.length ? fmtTs(rows[0].t) : null,
+    latest: rows.length ? { at: fmtTs(rows.at(-1).t), count: rows.at(-1).c } : null,
+    grid: cells,
+    byDay,
+    busiest: [...open].sort((a, b) => b.avg - a.avg).slice(0, 8),
+    evening: open.filter(s => s.day < 5 && s.hour >= evA && s.hour < evB).sort((a, b) => a.avg - b.avg),
+    eveningHours: EVENING_HOURS,
+  };
+}
+
+let current = null;
+async function load(weeks) {
+  if (!samples.length) await loadCsv();
+  current = buildStats(weeks);
+  render(current);
+}
+
+function render(data) {
+  const meta = document.getElementById("meta");
+  if (!data.samples) {
+    meta.textContent = "No data in this range yet.";
+  } else {
+    const first = new Date(data.first), last = new Date(data.latest.at);
+    const opts = { dateStyle: "medium", timeStyle: "short" };
+    meta.textContent = `${data.samples} readings · ${first.toLocaleString(undefined, opts)} → ${last.toLocaleString(undefined, opts)}`;
+  }
+  document.getElementById("now").textContent = data.latest ? data.latest.count : "–";
+  document.getElementById("nowLbl").textContent = data.latest
+    ? `Guests at last reading (${new Date(data.latest.at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })})`
+    : "Guests at last reading";
+  const best = data.evening[0], worst = data.busiest[0];
+  document.getElementById("best").textContent = best ? slotName(best.day, best.hour) : "–";
+  document.getElementById("worst").textContent = worst ? slotName(worst.day, worst.hour) : "–";
+
+  // Roughly 4 samples per hour-slot per week; warn while slots have < 2 weeks of data.
+  const evN = data.evening.map(s => s.n);
+  const notice = document.getElementById("notice");
+  const minN = evN.length ? Math.min(...evN) : 0;
+  if (evN.length < 25 || minN < 8) {
+    notice.hidden = false;
+    notice.textContent = "Still collecting: some time slots have only a few readings, so the rankings will shift as more weeks come in. A couple of weeks of data makes them reliable.";
+  } else notice.hidden = true;
+
+  const evMax = Math.max(1, ...data.evening.map(s => s.avg));
+  rankList(document.getElementById("evening"), data.evening.slice(0, 8), evMax);
+  const bMax = Math.max(1, ...data.busiest.map(s => s.avg));
+  rankList(document.getElementById("busiest"), data.busiest, bMax);
+  heatmap(data);
+  weekdays(data);
+}
+
+document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  load(+b.dataset.weeks);
+}));
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => current && render(current));
+load(0);
+</script>
+</body>
+</html>
